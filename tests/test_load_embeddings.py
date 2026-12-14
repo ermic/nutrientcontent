@@ -123,7 +123,7 @@ def test_update_batch_writes_vector_and_version(loader_conn):
         )
         version, stored = cur.fetchone()
     assert version == 1
-    assert list(stored) == pytest.approx(new_emb)
+    assert stored.to_list() == pytest.approx(new_emb)
 
 
 def test_update_batch_does_not_commit(loader_conn):

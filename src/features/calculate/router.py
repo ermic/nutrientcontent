@@ -16,6 +16,6 @@ async def post_calculate(pool: PoolDep, body: CalcRequest) -> CalcResponse:
         return await calculate(pool, body.items)
     except UnknownNevoCodes as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"error": "unknown nevo_code", "missing": exc.missing},
         ) from exc

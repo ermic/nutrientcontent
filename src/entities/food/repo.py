@@ -62,8 +62,16 @@ async def search_by_vector(
     """Cosine-similarity search via pgvector HNSW.
 
     Cosine-distance operator (`<=>`) returns 0 for identical vectors;
-    similarity = 1 - distance. We filteren in SQL i.p.v. Python zodat
-    de HNSW-index nog effectief is voor lage limits.
+    similarity = 1 - distance.
+
+    De similarity-drempel staat bewust buiten een MATERIALIZED CTE: pgvector
+    1.0 zet HNSW iterative scans standaard aan, en een afstandsfilter in
+    dezelfde WHERE laat de index dan doorscannen tot er `limit` treffers
+    boven de drempel zijn. Zo pakt de index eerst de `limit` dichtstbijzijnde
+    rijen en filteren we daarna.
+    The similarity threshold sits outside a MATERIALIZED CTE: pgvector 1.0
+    enables HNSW iterative scans by default, and a distance filter in the
+    same WHERE makes the index keep scanning (see pgvector 1.0 upgrade notes).
 
     Vereist: foods.embedding gevuld door src/load_embeddings.py — rijen
     met NULL embedding worden via de partial-index outscope gelaten.
@@ -73,17 +81,23 @@ async def search_by_vector(
     qv = np.asarray(query_vector, dtype=np.float32)
 
     sql = """
+        WITH nearest AS MATERIALIZED (
+            SELECT nevo_code, name_nl, name_en, food_group_nl, food_group_en,
+                   embedding <=> %s AS distance
+            FROM foods
+            WHERE embedding IS NOT NULL
+            ORDER BY distance
+            LIMIT %s
+        )
         SELECT nevo_code, name_nl, name_en, food_group_nl, food_group_en,
-               1 - (embedding <=> %s) AS similarity
-        FROM foods
-        WHERE embedding IS NOT NULL
-          AND 1 - (embedding <=> %s) >= %s
-        ORDER BY embedding <=> %s
-        LIMIT %s
+               1 - distance AS similarity
+        FROM nearest
+        WHERE 1 - distance >= %s
+        ORDER BY distance
     """
     async with pool.connection() as conn:
         async with conn.cursor(row_factory=dict_row) as cur:
-            await cur.execute(sql, (qv, qv, min_similarity, qv, limit))
+            await cur.execute(sql, (qv, limit, min_similarity))
             rows = await cur.fetchall()
     return [FoodVectorHit(**r) for r in rows]
 

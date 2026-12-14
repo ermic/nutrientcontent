@@ -34,7 +34,7 @@ def _fetch_known_embedding(nevo_code: int) -> tuple[str, str, list[float]]:
     if row is None or row[2] is None:
         pytest.skip(f"nevo_code={nevo_code} heeft geen embedding (fase 1f niet gedraaid?)")
     name_nl, name_en, vec = row
-    return name_nl, name_en, list(vec)
+    return name_nl, name_en, vec.to_list()
 
 
 def _patch_embed_query(monkeypatch: pytest.MonkeyPatch, vector: list[float]):
